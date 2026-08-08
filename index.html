@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>Color Merge Puzzle</title>
+<style>
+  :root {
+    --bg: #faf8ef;
+    --board-bg: #bbada0;
+    --cell-bg: rgba(238, 228, 218, 0.35);
+    --text-dark: #776e65;
+    --text-light: #f9f6f2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(160deg, #faf8ef 0%, #f2ece2 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: var(--text-dark);
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+  }
+  .app {
+    width: min(94vw, 440px);
+    padding: 16px;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 14px;
+  }
+  h1 {
+    font-size: 1.7rem;
+    margin: 0;
+    letter-spacing: -0.5px;
+  }
+  h1 span { display: block; font-size: 0.75rem; font-weight: 500; color: #a99d8f; letter-spacing: 0.5px; }
+  .scores { display: flex; gap: 8px; }
+  .score-box {
+    background: var(--board-bg);
+    color: var(--text-light);
+    border-radius: 8px;
+    padding: 8px 14px;
+    text-align: center;
+    min-width: 64px;
+  }
+  .score-box .label { font-size: 0.6rem; text-transform: uppercase; opacity: 0.7; letter-spacing: 0.5px; }
+  .score-box .value { font-size: 1.1rem; font-weight: 700; line-height: 1.2; }
+
+  .toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+  .hint { font-size: 0.8rem; color: #a99d8f; }
+  button.new-game {
+    background: #8f7a66;
+    color: var(--text-light);
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  button.new-game:hover { background: #7a6753; }
+
+  .board {
+    position: relative;
+    background: var(--board-bg);
+    border-radius: 10px;
+    padding: 10px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 10px;
+    aspect-ratio: 1 / 1;
+  }
+  .cell {
+    background: var(--cell-bg);
+    border-radius: 8px;
+  }
+  .tiles-layer {
+    position: absolute;
+    inset: 10px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 10px;
+    pointer-events: none;
+  }
+  .tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    font-weight: 800;
+    font-size: clamp(0.9rem, 4.2vw, 1.4rem);
+    color: var(--text-light);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.15);
+    animation: pop 0.16s ease;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.25);
+  }
+  .tile.merged { animation: merge-pop 0.22s ease; }
+  @keyframes pop {
+    from { transform: scale(0.5); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+  }
+  @keyframes merge-pop {
+    0%   { transform: scale(1); }
+    45%  { transform: scale(1.18); }
+    100% { transform: scale(1); }
+  }
+
+  .overlay {
+    position: absolute;
+    inset: 10px;
+    background: rgba(255,255,255,0.82);
+    border-radius: 10px;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: center;
+    z-index: 5;
+  }
+  .overlay.show { display: flex; }
+  .overlay h2 { margin: 0; font-size: 1.6rem; }
+  .overlay button {
+    background: #8f7a66;
+    color: var(--text-light);
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  footer {
+    margin-top: 14px;
+    font-size: 0.78rem;
+    color: #a99d8f;
+    text-align: center;
+    line-height: 1.5;
+  }
+  .legend {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .legend .swatch {
+    width: 16px; height: 16px; border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Color Merge<span>같은 색을 밀어서 무지개를 완성하세요</span></h1>
+      <div class="scores">
+        <div class="score-box">
+          <div class="label">Score</div>
+          <div class="value" id="score">0</div>
+        </div>
+        <div class="score-box">
+          <div class="label">Best</div>
+          <div class="value" id="best">0</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="hint">방향키 또는 스와이프로 이동</div>
+      <button class="new-game" id="newGame">New Game</button>
+    </div>
+
+    <div class="board" id="board">
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+      <div class="tiles-layer" id="tilesLayer"></div>
+      <div class="overlay" id="overlay">
+        <h2 id="overlayText">Prism 완성!</h2>
+        <button id="overlayBtn">계속하기</button>
+      </div>
+    </div>
+
+    <footer>
+      같은 색 타일을 합치면 다음 색으로 진화합니다. 모든 색을 지나 프리즘(무지개 타일)을 만들어보세요.
+      <div class="legend" id="legend"></div>
+    </footer>
+  </div>
+
+<script>
+(function () {
+  const SIZE = 4;
+  const PALETTE = [
+    { name: '레드',    bg: '#ff5e5e' },
+    { name: '오렌지',  bg: '#ff9248' },
+    { name: '옐로우',  bg: '#ffce45' },
+    { name: '라임',    bg: '#b0e34f' },
+    { name: '그린',    bg: '#4fd67e' },
+    { name: '틸',      bg: '#3fc7c1' },
+    { name: '스카이',  bg: '#4fa8ff' },
+    { name: '블루',    bg: '#5b7bff' },
+    { name: '바이올렛',bg: '#9a6bff' },
+    { name: '마젠타',  bg: '#e463d8' },
+    { name: '프리즘',  bg: 'linear-gradient(135deg,#ff5e5e,#ffce45,#4fd67e,#4fa8ff,#9a6bff)' },
+  ];
+  const WIN_LEVEL = PALETTE.length - 1;
+
+  const boardEl = document.getElementById('board');
+  const layerEl = document.getElementById('tilesLayer');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const overlayEl = document.getElementById('overlay');
+  const overlayText = document.getElementById('overlayText');
+  const overlayBtn = document.getElementById('overlayBtn');
+  const newGameBtn = document.getElementById('newGame');
+  const legendEl = document.getElementById('legend');
+
+  let grid, score, best, won, over, continued;
+
+  function colorFor(level) {
+    return PALETTE[Math.min(level - 1, PALETTE.length - 1)];
+  }
+
+  function buildLegend() {
+    PALETTE.slice(0, WIN_LEVEL).forEach(c => {
+      const sw = document.createElement('div');
+      sw.className = 'swatch';
+      sw.style.background = c.bg;
+      sw.title = c.name;
+      legendEl.appendChild(sw);
+    });
+  }
+
+  function emptyGrid() {
+    return Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+  }
+
+  function loadBest() {
+    return parseInt(localStorage.getItem('colorMergeBest') || '0', 10);
+  }
+  function saveBest(v) {
+    localStorage.setItem('colorMergeBest', String(v));
+  }
+
+  function randomEmptyCell() {
+    const empties = [];
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
+        if (grid[r][c] === 0) empties.push([r, c]);
+    if (!empties.length) return null;
+    return empties[Math.floor(Math.random() * empties.length)];
+  }
+
+  function addRandomTile() {
+    const cell = randomEmptyCell();
+    if (!cell) return;
+    const [r, c] = cell;
+    grid[r][c] = Math.random() < 0.9 ? 1 : 2;
+  }
+
+  function startGame() {
+    grid = emptyGrid();
+    score = 0;
+    won = false;
+    over = false;
+    continued = false;
+    best = loadBest();
+    addRandomTile();
+    addRandomTile();
+    overlayEl.classList.remove('show');
+    render(true);
+  }
+
+  function render(fresh) {
+    scoreEl.textContent = score;
+    bestEl.textContent = best;
+    layerEl.innerHTML = '';
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const level = grid[r][c];
+        if (!level) continue;
+        const tile = document.createElement('div');
+        tile.className = 'tile';
+        const col = colorFor(level);
+        tile.style.background = col.bg;
+        tile.textContent = level >= WIN_LEVEL ? '✦' : '';
+        tile.style.gridRowStart = r + 1;
+        tile.style.gridColumnStart = c + 1;
+        layerEl.appendChild(tile);
+      }
+    }
+  }
+
+  function cloneGrid(g) {
+    return g.map(row => row.slice());
+  }
+
+  function gridsEqual(a, b) {
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
+        if (a[r][c] !== b[r][c]) return false;
+    return true;
+  }
+
+  function slideAndMergeLine(line) {
+    const filtered = line.filter(v => v !== 0);
+    const merged = [];
+    let gained = 0;
+    for (let i = 0; i < filtered.length; i++) {
+      if (i < filtered.length - 1 && filtered[i] === filtered[i + 1]) {
+        const newLevel = filtered[i] + 1;
+        merged.push(newLevel);
+        gained += Math.pow(2, newLevel);
+        i++;
+      } else {
+        merged.push(filtered[i]);
+      }
+    }
+    while (merged.length < SIZE) merged.push(0);
+    return { line: merged, gained };
+  }
+
+  function move(direction) {
+    if (over) return;
+    const before = cloneGrid(grid);
+    let gained = 0;
+
+    for (let i = 0; i < SIZE; i++) {
+      let line;
+      if (direction === 'left') line = grid[i].slice();
+      else if (direction === 'right') line = grid[i].slice().reverse();
+      else if (direction === 'up') line = grid.map(row => row[i]);
+      else line = grid.map(row => row[i]).reverse();
+
+      const result = slideAndMergeLine(line);
+      gained += result.gained;
+      let finalLine = result.line;
+      if (direction === 'right' || direction === 'down') finalLine = finalLine.slice().reverse();
+
+      if (direction === 'left' || direction === 'right') {
+        grid[i] = finalLine;
+      } else {
+        for (let r = 0; r < SIZE; r++) grid[r][i] = finalLine[r];
+      }
+    }
+
+    if (!gridsEqual(before, grid)) {
+      score += gained;
+      if (score > best) { best = score; saveBest(best); }
+      addRandomTile();
+      render();
+      checkWin();
+      checkGameOver();
+    }
+  }
+
+  function checkWin() {
+    if (won || continued) return;
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
+        if (grid[r][c] >= WIN_LEVEL) {
+          won = true;
+          overlayText.textContent = '프리즘 완성! 🌈';
+          overlayBtn.textContent = '계속하기';
+          overlayEl.classList.add('show');
+          return;
+        }
+  }
+
+  function canMove() {
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++) {
+        if (grid[r][c] === 0) return true;
+        const v = grid[r][c];
+        if (c < SIZE - 1 && grid[r][c + 1] === v) return true;
+        if (r < SIZE - 1 && grid[r + 1][c] === v) return true;
+      }
+    return false;
+  }
+
+  function checkGameOver() {
+    if (!canMove()) {
+      over = true;
+      overlayText.textContent = '게임 오버';
+      overlayBtn.textContent = '다시 시작';
+      overlayEl.classList.add('show');
+    }
+  }
+
+  overlayBtn.addEventListener('click', () => {
+    if (over) {
+      startGame();
+    } else if (won) {
+      continued = true;
+      overlayEl.classList.remove('show');
+    }
+  });
+  newGameBtn.addEventListener('click', startGame);
+
+  const KEY_MAP = {
+    ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+    a: 'left', d: 'right', w: 'up', s: 'down',
+  };
+  window.addEventListener('keydown', (e) => {
+    const dir = KEY_MAP[e.key];
+    if (dir) {
+      e.preventDefault();
+      move(dir);
+    }
+  });
+
+  let touchStartX = 0, touchStartY = 0;
+  boardEl.addEventListener('touchstart', (e) => {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+  boardEl.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+    else move(dy > 0 ? 'down' : 'up');
+  }, { passive: true });
+
+  buildLegend();
+  startGame();
+})();
+</script>
+</body>
+</html>
